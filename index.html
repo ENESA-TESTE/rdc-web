@@ -21,7 +21,7 @@
     }
     if (patchVer && patchHtml && patchHtml.trim().indexOf("<!DOCTYPE html") === 0 && cmpV(patchVer, embedVer) > 0) {
       var marker = "<script>window.__SGO_PATCH_APPLIED=" + JSON.stringify(patchVer) + ";<\/script>";
-      var injected = patchHtml.replace(/<head>/i, "<head>" + marker);
+      var injected = patchHtml.replace(/<head>/i, "<head>" + marker + '<link rel="manifest" href="manifest.webmanifest"><link rel="icon" type="image/png" href="favicon.png"><link rel="apple-touch-icon" href="apple-touch-icon.png">');
       if (injected !== patchHtml) {
         document.open();
         document.write(injected);
@@ -33,6 +33,9 @@
 </script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="theme-color" content="#0f172a">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="RDC Web SGO">
 <title>RDC Web v2.3.3 — Encarregados (SGO ENESA)</title>
