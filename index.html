@@ -390,7 +390,8 @@
 
   <!-- TELA 1: LOGIN POR MATRÍCULA -->
   <div id="loginCard" class="card">
-    <div class="card-title">🔐 Acesso Rápido do Encarregado</div>
+    <div class="card-title" id="loginTitulo">🔐 Acesso Rápido do Encarregado</div>
+    <div id="encLoginParte">
     <p style="font-size:13px;color:var(--muted);margin:0 0 12px 0;">
       Digite sua <strong>Matrícula</strong> para carregar automaticamente seu nome, disciplina e toda a sua equipe do PDE (funciona mesmo sem internet!).
     </p>
@@ -406,6 +407,21 @@
       <input type="text" id="buscaNomeEnc" placeholder="Digite parte do seu nome..." oninput="filtrarListaEnc()" style="margin-top:8px;">
       <div id="listaEncSugestoes" style="max-height:180px;overflow-y:auto;margin-top:6px;"></div>
     </details>
+    </div>
+    <!-- LOGIN DE APONTADOR: faz o RDC pelo encarregado e assina como apontador -->
+    <div id="apBox" style="margin-top:14px;border-top:1px dashed #cbd5e1;padding-top:12px;">
+      <button type="button" class="btn btn-outline" id="apAbrirBtn" onclick="apAbrirLogin()">📋 Sou apontador: fazer o RDC pelo encarregado</button>
+      <div id="apLoginForm" class="hidden" style="margin-top:10px;">
+        <div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">Entre com a <b>mesma matrícula e senha do Apontador Web</b>.</div>
+        <label for="apMat">Matrícula do apontador</label>
+        <input type="text" id="apMat" inputmode="numeric" autocomplete="username" placeholder="Ex.: 12500123">
+        <label for="apSenha" style="margin-top:8px;">Senha</label>
+        <input type="password" id="apSenha" autocomplete="current-password" onkeydown="if(event.key==='Enter')apEntrar()">
+        <div style="margin-top:10px;"><button type="button" class="btn btn-primary" id="apEntrarBtn" onclick="apEntrar()">🔑 Entrar como apontador</button></div>
+        <div id="apErro" class="hidden" style="color:var(--red);font-size:12.5px;font-weight:600;margin-top:8px;"></div>
+      </div>
+      <div id="apPainel" class="hidden"></div>
+    </div>
     <div style="font-size:11px;color:#94a3b8;margin-top:12px;text-align:center;">
       Base PDE atualizada em: <span id="lblBaseData">-</span> (<span id="lblTotalEncs">0</span> encarregados)
       <div style="margin-top:6px;display:flex;gap:6px;justify-content:center;flex-wrap:wrap;">
@@ -433,6 +449,7 @@
           <button class="btn btn-outline btn-sm" onclick="trocarEncarregado()">🔄 Trocar</button>
         </div>
       </div>
+      <div id="apFaixa" class="hidden" style="margin-top:8px;background:#fef3c7;border:1px solid #fcd34d;border-radius:10px;padding:8px 10px;font-size:12.5px;color:#92400e;"></div>
       <div id="statusEnvioEncDia" class="hidden"></div>
       <div id="boxRecusas" class="hidden"></div>
     </div>
@@ -543,7 +560,7 @@
     <!-- 6. ASSINATURA DIGITAL NA TELA -->
     <div class="card no-print">
       <div class="card-title">
-        <span>6️⃣ Assinatura do Encarregado</span>
+        <span id="sigTitulo">6️⃣ Assinatura do Encarregado</span>
         <span id="sigBadge" class="sig-badge sig-pend">⚠️ Pendente</span>
       </div>
       <div style="font-size:12px;color:var(--muted);margin-bottom:4px;">Assine com o dedo dentro da caixa abaixo. <b>Obrigatório para enviar o RDC</b> (aparece no Comprovante PDF Oficial):</div>
@@ -709,7 +726,7 @@ function _lsRem(k) {
   try { localStorage.removeItem(k); } catch (e) {}
 }
 
-const APP_VERSION = "2.6.0";
+const APP_VERSION = "2.7.0";
 const BASE_PDE_EMBED = {"gerado_em": "-", "total_encarregados": 0, "encarregados": {}, "ccs": ["125.01.001", "125.01.002", "125.01.003", "125.01.004", "125.01.005", "125.01.006", "125.01.007", "125.01.008", "125.01.009", "125.01.014", "125.01.015", "125.01.016", "125.01.101", "125.01.102", "125.01.103", "125.01.104", "125.01.105", "125.01.106", "125.01.107", "125.01.108", "125.01.109", "125.01.110", "125.01.111", "125.01.112", "125.01.113", "125.02.001", "125.02.002", "125.02.003", "125.02.004", "125.02.006", "125.02.007", "125.02.008", "125.02.014", "125.02.102", "125.02.103", "125.02.104", "125.02.106"]};
 let BASE_PDE = (window.__SGO_CARRY_PDE && window.__SGO_CARRY_PDE.encarregados && Object.keys(window.__SGO_CARRY_PDE.encarregados).length > 0)
   ? window.__SGO_CARRY_PDE
@@ -956,7 +973,139 @@ function carregarEncarregado(matKey) {
   atualizarBadgeJaEnviou(true);
   carregarCoins();
   carregarRecusas();
-  toast("👷 Bem-vindo, " + encAtual.nome.split(" ")[0] + "! Equipe carregada (" + equipeEstado.length + ").");
+  pintarFaixaApontador();
+  toast(apAtivo() ? "📋 RDC de " + encAtual.nome.split(" ")[0] + " (feito pelo apontador). Equipe: " + equipeEstado.length + "." : "👷 Bem-vindo, " + encAtual.nome.split(" ")[0] + "! Equipe carregada (" + equipeEstado.length + ").");
+}
+
+// ============================================================================
+// LOGIN DE APONTADOR (mesmo login do Apontador Web): o apontador escolhe um
+// encarregado da lista dele, faz o RDC e assina como APONTADOR.
+// ============================================================================
+const KEY_AP = "sgo_rdc_web_apontador";
+let _apSess = null;
+try { _apSess = JSON.parse(_lsGet(KEY_AP, "null") || "null"); } catch (e) { _apSess = null; }
+let _apEditando = false, _apSel = {};
+function apAtivo() { return !!(_apSess && _apSess.token && Number(_apSess.exp || 0) > Date.now()); }
+function _apExpToken(tk) { const p = String(tk || "").split("."); return Number(p[1]) || 0; }
+async function _apPost(body) {
+  const res = await fetch(API_URL, { method: "POST", redirect: "follow", headers: { "Content-Type": "text/plain;charset=utf-8" }, body: JSON.stringify(body) });
+  return await res.json();
+}
+function apAbrirLogin() {
+  document.getElementById("apLoginForm").classList.toggle("hidden");
+  setTimeout(() => { const m = document.getElementById("apMat"); if (m) m.focus(); }, 50);
+}
+function _apErro(msg) {
+  const e = document.getElementById("apErro");
+  e.textContent = msg || ""; e.classList.toggle("hidden", !msg);
+}
+async function apEntrar() {
+  const mat = normalizarMat(document.getElementById("apMat").value);
+  const senha = document.getElementById("apSenha").value;
+  _apErro("");
+  if (!mat || !senha) { _apErro("Digite a matrícula e a senha do Apontador Web."); return; }
+  if (!API_URL || !navigator.onLine) { _apErro("Precisa de internet para entrar como apontador."); return; }
+  const btn = document.getElementById("apEntrarBtn");
+  btn.disabled = true; btn.textContent = "⏳ Entrando...";
+  try {
+    const r = await _apPost({ ap: "login", mat: mat, senha: senha });
+    if (!r || !r.ok) { _apErro((r && r.erro) || "Não foi possível entrar."); return; }
+    if (r.perfil === "SUPERVISOR") { _apErro("Este é um login de supervisor: ele assina pelo Apontador Web. Use um login de apontador."); return; }
+    _apSess = { token: r.token, nome: r.nome || "", mat: r.matricula || mat, perfil: r.perfil || "APONTADOR", favoritos: Array.isArray(r.favoritos) ? r.favoritos : [], exp: _apExpToken(r.token) };
+    _lsSet(KEY_AP, JSON.stringify(_apSess));
+    document.getElementById("apSenha").value = "";
+    document.getElementById("apLoginForm").classList.add("hidden");
+    _apEditando = !_apSess.favoritos.length;
+    pintarModoApontador();
+    toast("📋 Olá, " + String(_apSess.nome).split(" ")[0] + "! Escolha o encarregado para fazer o RDC.");
+  } catch (e) {
+    _apErro("Não consegui falar com o SGO agora. Verifique a internet e tente de novo.");
+  } finally {
+    btn.disabled = false; btn.textContent = "🔑 Entrar como apontador";
+  }
+}
+function apSair() {
+  _apSess = null; _apEditando = false;
+  _lsRem(KEY_AP);
+  if (!document.getElementById("appArea").classList.contains("hidden")) trocarEncarregado();
+  pintarModoApontador();
+  toast("Saiu do modo apontador.");
+}
+function apEscolherEnc(mat) {
+  if (!BASE_PDE.encarregados[mat]) { toast("⚠️ Encarregado não encontrado na base. Toque em Atualizar Equipes."); return; }
+  carregarEncarregado(mat);
+}
+function apEditar(on) {
+  _apEditando = !!on; _apSel = {};
+  (_apSess && _apSess.favoritos || []).forEach(m => { _apSel[m] = 1; });
+  pintarModoApontador();
+}
+function apMarcar(mat, on) { if (on) _apSel[mat] = 1; else delete _apSel[mat]; const c = document.getElementById("apSelQtd"); if (c) c.textContent = Object.keys(_apSel).length; }
+function apFiltrarLista() {
+  const q = _normStrJs(document.getElementById("apBusca").value);
+  document.querySelectorAll("#apListaTodos .ap-item").forEach(el => { el.classList.toggle("hidden", q.length >= 2 && el.getAttribute("data-busca").indexOf(q) < 0); });
+}
+async function apSalvarFavs() {
+  if (!navigator.onLine) { toast("🟠 Precisa de internet para salvar a sua lista."); return; }
+  const lista = Object.keys(_apSel);
+  try {
+    const r = await _apPost({ ap: "favoritos", token: _apSess.token, lista: lista });
+    if (r && r.sessao === false) { toast("🔒 Sua sessão expirou. Entre de novo."); apSair(); return; }
+    if (!r || !r.ok) { toast("⚠️ " + ((r && r.erro) || "Não consegui salvar a lista.")); return; }
+    _apSess.favoritos = Array.isArray(r.favoritos) ? r.favoritos : lista;
+    _lsSet(KEY_AP, JSON.stringify(_apSess));
+    _apEditando = false;
+    pintarModoApontador();
+    toast("⭐ Lista de encarregados salva (" + _apSess.favoritos.length + ").");
+  } catch (e) { toast("⚠️ Não consegui salvar agora. Tente de novo."); }
+}
+function pintarModoApontador() {
+  if (_apSess && !apAtivo()) { _apSess = null; _lsRem(KEY_AP); }
+  const on = apAtivo();
+  const t = document.getElementById("loginTitulo");
+  if (t) t.textContent = on ? "📋 Apontador: escolha o encarregado" : "🔐 Acesso Rápido do Encarregado";
+  document.getElementById("encLoginParte").classList.toggle("hidden", on);
+  document.getElementById("apAbrirBtn").classList.toggle("hidden", on);
+  if (on) document.getElementById("apLoginForm").classList.add("hidden");
+  const p = document.getElementById("apPainel");
+  p.classList.toggle("hidden", !on);
+  pintarFaixaApontador();
+  if (!on) { p.innerHTML = ""; return; }
+  const cab = '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:10px;padding:8px 10px;margin-bottom:10px;">' +
+    '<div style="font-size:12.5px;">📋 <b>' + _escHtmlJs(_apSess.nome) + '</b> · Mat. ' + _escHtmlJs(_apSess.mat) + '<br><span style="color:#64748b;">Apontador: o RDC sai assinado por você</span></div>' +
+    '<button type="button" class="btn btn-outline btn-sm" onclick="apSair()">Sair</button></div>';
+  const encs = BASE_PDE.encarregados || {};
+  if (_apEditando) {
+    const todos = Object.values(encs).sort((a, b) => a.nome < b.nome ? -1 : 1);
+    p.innerHTML = cab +
+      '<div style="font-size:13px;font-weight:700;margin-bottom:6px;">✏️ Marque os encarregados que você acompanha (<span id="apSelQtd">' + Object.keys(_apSel).length + '</span>)</div>' +
+      '<input type="text" id="apBusca" placeholder="Buscar pelo nome ou matrícula..." oninput="apFiltrarLista()">' +
+      '<div id="apListaTodos" style="max-height:320px;overflow-y:auto;margin-top:6px;border:1px solid #e2e8f0;border-radius:10px;">' +
+      todos.map(e => '<label class="ap-item" data-busca="' + _escHtmlJs(_normStrJs(e.nome + " " + e.matricula)) + '" style="display:flex;gap:8px;align-items:center;padding:8px 10px;border-bottom:1px solid #f1f5f9;font-weight:500;margin:0;">' +
+        '<input type="checkbox" style="width:auto;" ' + (_apSel[e.matricula] ? "checked" : "") + ' onchange="apMarcar(\'' + e.matricula + '\', this.checked)">' +
+        '<span>' + _escHtmlJs(e.nome) + ' <span style="color:#64748b;font-size:11.5px;">· ' + _escHtmlJs(e.matricula) + ' · ' + _escHtmlJs(e.disciplina || "-") + '</span></span></label>').join("") +
+      '</div>' +
+      '<div class="grid2" style="margin-top:10px;"><button type="button" class="btn btn-primary" onclick="apSalvarFavs()">💾 Salvar minha lista</button>' +
+      '<button type="button" class="btn btn-outline" onclick="apEditar(false)">Cancelar</button></div>';
+    return;
+  }
+  const meus = (_apSess.favoritos || []).map(m => encs[m]).filter(Boolean).sort((a, b) => a.nome < b.nome ? -1 : 1);
+  p.innerHTML = cab +
+    (meus.length
+      ? '<div style="font-size:12.5px;color:var(--muted);margin-bottom:6px;">⭐ Seus encarregados: toque para fazer o RDC</div>' +
+        meus.map(e => '<button type="button" class="btn btn-outline" style="width:100%;justify-content:flex-start;text-align:left;margin-bottom:6px;" onclick="apEscolherEnc(\'' + e.matricula + '\')">👷 ' + _escHtmlJs(e.nome) +
+          ' <span style="color:#64748b;font-size:11.5px;font-weight:500;">&nbsp;· ' + _escHtmlJs(e.disciplina || "-") + ' · ' + ((e.equipe || []).length) + ' pessoa(s)</span></button>').join("")
+      : '<div style="font-size:12.5px;color:var(--muted);margin-bottom:8px;">Você ainda não tem encarregados na sua lista.</div>') +
+    '<button type="button" class="btn btn-outline btn-sm" style="margin-top:4px;" onclick="apEditar(true)">✏️ Editar meus encarregados</button>';
+}
+function pintarFaixaApontador() {
+  const f = document.getElementById("apFaixa");
+  const s = document.getElementById("sigTitulo");
+  const on = apAtivo();
+  if (s) s.textContent = on ? "6️⃣ Assinatura do Apontador" : "6️⃣ Assinatura do Encarregado";
+  if (!f) return;
+  f.classList.toggle("hidden", !on);
+  f.innerHTML = on ? "📋 RDC feito pelo apontador <b>" + _escHtmlJs(_apSess.nome) + "</b> (Mat. " + _escHtmlJs(_apSess.mat) + "). A assinatura deste RDC será a <b>sua</b>, como apontador." : "";
 }
 
 function trocarEncarregado() {
@@ -967,6 +1116,7 @@ function trocarEncarregado() {
   document.getElementById("appArea").classList.add("hidden");
   document.getElementById("loginCard").classList.remove("hidden");
   document.getElementById("inputMatricula").value = "";
+  pintarModoApontador();
 }
 
 function renderizarEquipe() {
@@ -1374,8 +1524,9 @@ function imprimirComprovanteRDC(reg, o) {
       <div class="pdf-sig-box">
         ${sigHtml}
         <div style="border-top:1px solid #334155;width:280px;margin:0 auto;padding-top:4px;font-size:11.5px;">
-          <strong>${_escHtml(reg.ENCARREGADO)}</strong><br>
-          Matrícula: ${_escHtml(o.mat)}<br>
+          <strong>${_escHtml(reg._AP_NOME || reg.ENCARREGADO)}</strong><br>
+          Matrícula: ${_escHtml(reg._AP_NOME ? (reg._AP_MAT || "") : o.mat)}<br>
+          ${reg._AP_NOME ? '<strong style="letter-spacing:1px;">APONTADOR</strong><br>' : ''}
           <span style="font-size:10px;color:#64748b;">${o.sigUrl ? "Assinado digitalmente via RDC Web" : "Registro do SGO"} · ${_escHtml(dataReg)}</span>
         </div>
       </div>
@@ -1488,7 +1639,10 @@ function montarRegistroRDC() {
     _EQUIPE_CHAMADA: equipeEstado,
     _FOTO_B64: fotoBase64 || "",
     _ASSINATURA_B64: sigB64 ? sigB64.slice(0, 60000) : "",
-    _ASSINATURA_MIN: obterAssinaturaCompacta()
+    _ASSINATURA_MIN: obterAssinaturaCompacta(),
+    _AP_TOKEN: apAtivo() ? _apSess.token : "",
+    _AP_NOME: apAtivo() ? _apSess.nome : "",
+    _AP_MAT: apAtivo() ? _apSess.mat : ""
   };
 }
 
@@ -1502,6 +1656,7 @@ async function enviarParaNuvem(registros) {
       delete copia._ASSINATURA_B64;
       delete copia._ASSINATURA_MIN;
       delete copia._EQUIPE_CHAMADA;
+      delete copia._AP_TOKEN;
       return copia;
     });
     // Envio CONFIRMADO: só conta como entregue se o SGO responder que gravou (09/12/2026)
@@ -1534,7 +1689,8 @@ async function enviarParaNuvem(registros) {
     try {
       const assin = registros.filter(r => r && r._ASSINATURA_MIN).map(r => ({
         DATA: r.DATA, ENCARREGADO: r.ENCARREGADO, MATRICULA: r._MATRICULA_ENC || "",
-        CRIADO_EM: r.CRIADO_EM || "", HORA_ENTREGA: r.HORA_ENTREGA || "", IMG: r._ASSINATURA_MIN
+        CRIADO_EM: r.CRIADO_EM || "", HORA_ENTREGA: r.HORA_ENTREGA || "", IMG: r._ASSINATURA_MIN,
+        AP_TOKEN: r._AP_TOKEN || ""
       }));
       if (assin.length) {
         await fetch(API_URL, {
@@ -2629,6 +2785,7 @@ async function abrirRankingCoins() {
 function fecharRankingCoins() { document.getElementById("modalRankingCoins").classList.add("hidden"); }
 
 Object.assign(window, {
+  apAbrirLogin, apEntrar, apSair, apEscolherEnc, apEditar, apMarcar, apFiltrarLista, apSalvarFavs,
   corrigirRdcRecusado, cancelarCorrecao, carregarRecusas,
   irTopoRdc, escTurnoGeral, escTurnoPessoa, abrirEscala, fecharEscala, carregarEscala, enviarEscala, escMarcar,
   abrirRankingCoins, fecharRankingCoins, fecharGanhoCoins, mostrarGanhoCoins, carregarCoins,
@@ -2643,6 +2800,7 @@ Object.assign(window, {
 });
 
 initApp();
+try { pintarModoApontador(); } catch (e) {}
 })();
 </script>
 </body>
